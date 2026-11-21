@@ -15,13 +15,15 @@ end
 if game.PlaceId ~= 1537690962 then return end
 
 do
-    local g = getgenv().VicHopOwnConfig or {}
+    local env = getgenv()
+    if type(env.VicHopOwnConfig) ~= "table" then env.VicHopOwnConfig = {} end
+    local g = env.VicHopOwnConfig
     if g.delay == nil then g.delay = 2 end
     if g.minlvl == nil then g.minlvl = 1 end
     if g.maxlvl == nil then g.maxlvl = 12 end
     if g.onlygifted == nil then g.onlygifted = false end
-    if g.mainuser == nil then g.mainuser = "" end -- Empty: use the current account as main
-    if g.mainwait == nil then g.mainwait = false end
+    if g.mainuser == nil or tostring(g.mainuser):match("^%s*$") then g.mainuser = "Thanhtu05022006" end
+    if g.mainwait == nil then g.mainwait = true end
     if g.hidename == nil then g.hidename = "" end
 end
 -- Main and alt clients must share the same executor workspace for file sync.
@@ -58,13 +60,12 @@ end
 
 local g = getgenv().VicHopOwnConfig or {}
 local CONFIG = {
-    mainuser = tostring(g.mainuser or "") ~= "" and tostring(g.mainuser) or LocalPlayer.Name,
-    role = tostring(g.role or "auto"):lower(),
+    mainuser = tostring(g.mainuser or "Thanhtu05022006"):match("^%s*(.-)%s*$"),
     delay = tonumber(g.delay) or 2,            -- Delay trước khi Alt hop (2 giây)
     minlvl = tonumber(g.minlvl) or 1,
     maxlvl = tonumber(g.maxlvl) or 12,
     onlygifted = g.onlygifted == true,
-    mainwait = g.mainwait == true,            -- true: wait for alts; false: main also searches servers
+    mainwait = g.mainwait ~= false,            -- true: wait for alts; false: main also searches servers
     queue_ttl = tonumber(g.queue_ttl) or 180,   -- Thời gian sống tối đa của 1 Vic trong queue (giây)
     claim_ttl = tonumber(g.claim_ttl) or 300,  -- Thời gian khóa server không cho Alt khác vào lại (giây)
     pool_ttl = tonumber(g.pool_ttl) or 90,     -- Thời gian làm mới danh sách server
@@ -75,8 +76,6 @@ local CONFIG = {
 }
 
 local function isMainSession()
-    if CONFIG.role == "main" then return true end
-    if CONFIG.role == "alt" then return false end
     return LocalPlayer.Name:lower() == CONFIG.mainuser:lower()
 end
 
