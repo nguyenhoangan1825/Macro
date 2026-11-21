@@ -357,19 +357,19 @@ do
 
     local role = isMainSession() and "MAIN" or "ALT"
     local title = Instance.new("TextLabel")
-    title.Size = UDim2.new(0, 52, 0, 26)
+    title.Size = UDim2.new(0, 176, 0, 26)
     title.Position = UDim2.new(0, 10, 0, 0)
     title.BackgroundTransparency = 1
     title.TextXAlignment = Enum.TextXAlignment.Left
     title.Font = Enum.Font.GothamBold
     title.TextSize = 13
     title.TextColor3 = Color3.fromRGB(236, 238, 242)
-    title.Text = "VicHop"
+    title.Text = "VicHop By HoangAn"
     title.Parent = header
 
     local roleTag = Instance.new("TextLabel")
     roleTag.Size = UDim2.new(0, 40, 0, 16)
-    roleTag.Position = UDim2.new(0, 62, 0, 5)
+    roleTag.Position = UDim2.new(0, 190, 0, 5)
     roleTag.BackgroundColor3 = Color3.fromRGB(38, 41, 48)
     roleTag.BorderSizePixel = 0
     roleTag.Font = Enum.Font.GothamBold
