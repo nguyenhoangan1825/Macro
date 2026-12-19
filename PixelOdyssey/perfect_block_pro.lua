@@ -1,5 +1,8 @@
 -- Pixel Odyssey | PC
-if game.PlaceId ~= 85497205535559 then return end
+if game.PlaceId ~= 85497205535559 then
+    warn("[GuardPro] Unexpected PlaceId " .. tostring(game.PlaceId))
+    return
+end
 if not game:IsLoaded() then game.Loaded:Wait() end
 
 local player = game:GetService("Players").LocalPlayer
@@ -55,7 +58,7 @@ local function widget(class, parent, text, x, y, w, h, color, size)
     return obj
 end
 widget("TextLabel", panel, "PIXEL ODYSSEY", 16, 10, 220, 18, mint, 11)
-widget("TextLabel", panel, "Perfect Block   /   PRO", 16, 30, 220, 26, white, 21)
+widget("TextLabel", panel, "Perfect Block  /  0.4", 16, 30, 220, 26, white, 21)
 local close = widget("TextButton", panel, "×", 278, 14, 30, 30, muted, 20)
 listen(close.Activated, function() gui:Destroy() end)
 
@@ -63,7 +66,7 @@ local toggle = widget("TextButton", panel, "", 16, 68, 292, 36, dark, 15)
 local minus = widget("TextButton", panel, "−", 16, 116, 34, 32, white, 20)
 local plus = widget("TextButton", panel, "+", 274, 116, 34, 32, white, 20)
 local status = widget("TextLabel", panel, "", 16, 160, 292, 22, mint, 14)
-local last = widget("TextLabel", panel, "Chưa ghi nhận Space", 16, 186, 292, 22, white, 13)
+local last = widget("TextLabel", panel, "F8 dùng mốc thử • F7 lưu sau Perfect", 16, 186, 292, 22, white, 13)
 
 local offset = widget("TextButton", panel, "", 58, 116, 208, 32, white, 14)
 local save = widget("TextButton", panel, "F7   Lưu Perfect", 16, 220, 182, 34, mint, 14)
@@ -77,11 +80,15 @@ create("UIStroke", marker, {Color = mint, Thickness = 2})
 -- sample sets the target independently of any stationary inner decoration.
 local samples, tracks = {}, {}
 local enabled, focused, held = false, true, false
+-- Estimated median diameter at key down, as a fraction of viewport height.
+-- This is a starting point; confirmed manual samples take priority.
+local preset = 0.168
 local target, pending, current
 local trim, lastPress = 0, -math.huge
 local function update(delta)
     trim = math.clamp(trim + delta, -120, 120)
-    offset.Text = string.format("Bù %+d ms   •   %d mẫu", trim, #samples)
+    local source = target and (#samples .. " mẫu") or "Mốc thử"
+    offset.Text = string.format("%s %.1f%%  •  %+d ms", source, 100 * (target and target.d or preset), trim)
     toggle.Text = enabled and "TỰ ĐỠ    •    BẬT" or "ĐO THỦ CÔNG   •   F8"
     toggle.BackgroundColor3 = enabled and mint or surface
     toggle.TextColor3 = enabled and dark or white
@@ -136,7 +143,7 @@ local function guardPrompt()
     return banner
 end
 
-local function sample(now, height, anchor)
+local function sample(now, height, anchor, frame)
     local best, fire
     for obj in pairs(shapes) do
         local size = obj.AbsoluteSize
@@ -164,15 +171,22 @@ local function sample(now, height, anchor)
             t.at, t.base = now, d
         end
         if d < t.prev then t.count += 1 end
-        local moving = d < t.prev
+        local prev = t.prev
         t.prev = d
         if t.used or t.count < 3 or d >= t.peak * 0.92 or t.speed < 0.04 then continue end
+        -- Reject small fading decorations that never approached from outside.
+        if t.peak < (target and target.d or preset) * 1.35 then continue end
         if target and anchor == true and math.abs(target.x - x) + math.abs(target.y - y) > 0.1 then continue end
-        local limit = target and target.d + t.speed * trim / 1000
-        if enabled and limit and t.peak > limit and d <= limit and moving then
+        -- Choose the nearer render frame instead of always waiting one frame.
+        local lead = trim / 1000 + math.clamp(frame, 0, 0.04) * 0.5
+        local limit = (target and target.d or preset) + t.speed * lead
+        -- Remember the previous frame's side of the threshold. The predicted
+        -- limit itself can move when the ring accelerates or frame time changes.
+        if enabled and t.above and d < prev and d <= limit then
             t.used = true
             if d >= limit - t.speed * 0.08 then fire = d end
         end
+        t.above = d > limit
         if not best or d < best.d then
             best = {d = d, x = x, y = y, speed = t.speed, obj = obj, at = now}
         end
@@ -205,7 +219,9 @@ local function confirm()
     pending = nil
     local sorted = table.clone(samples)
     table.sort(sorted, function(a, b) return a.d < b.d end)
-    target = sorted[math.ceil(#sorted / 2)]
+    local mid = math.ceil(#sorted / 2)
+    target = table.clone(sorted[mid])
+    if #sorted % 2 == 0 then target.d = (target.d + sorted[mid+1].d) / 2 end
     last.Text = string.format("Đã lưu   •   Mốc %.1f%% màn hình", target.d * 100)
     update(0)
 end
@@ -215,10 +231,9 @@ listen(reset.Activated, function()
     enabled, target, pending = false, nil, nil
     release()
     update(-trim)
-    last.Text = "Đã xóa mẫu"
+    last.Text = "Đã về mốc thử • F8 để bật"
 end)
 local function switch()
-    if not target then last.Text = "Đỡ tay Perfect rồi nhấn F7" return end
     if not enabled and (type(keypress) ~= "function" or type(keyrelease) ~= "function") then
         last.Text = "Thiếu keypress hoặc keyrelease"
         return
@@ -239,15 +254,16 @@ listen(input.InputBegan, function(event, processed)
         lastPress = os.clock()
         pending = nil
         if not enabled and current and lastPress - current.at < 0.08 then
-            pending = current
-            last.Text = string.format("Space %.1f%%   •   Perfect? Nhấn F7", current.d * 100)
+            local age = lastPress - current.at
+            pending = {d = current.d - current.speed * age, at = lastPress, x = current.x, y = current.y}
+            last.Text = string.format("Space %.1f%%   •   Perfect? Nhấn F7", pending.d * 100)
         elseif not enabled then
             last.Text = "Space   •   Không thấy vòng thu"
         end
     end
 end)
 
-listen(game:GetService("RunService").RenderStepped, function()
+listen(game:GetService("RunService").RenderStepped, function(frame)
     if closed then return end
     local anchor = focused and guardPrompt()
     local cam = workspace.CurrentCamera
@@ -260,7 +276,7 @@ listen(game:GetService("RunService").RenderStepped, function()
     end
     local now = os.clock()
     local fire
-    current, fire = sample(now, cam.ViewportSize.Y, anchor)
+    current, fire = sample(now, cam.ViewportSize.Y, anchor, frame)
     marker.Visible = current ~= nil
     if current then
         local obj = current.obj
@@ -283,4 +299,6 @@ listen(game:GetService("RunService").RenderStepped, function()
     lastPress = now
     task.delay(0.045, release)
     last.Text = string.format("Tự gửi Space   •   %.1f%%", fire * 100)
+    print(string.format("[GuardPro] SPACE t=%.3f d=%.1fpx height=%d trim=%dms", now, fire * cam.ViewportSize.Y, cam.ViewportSize.Y, trim))
 end)
+print("[GuardPro] 0.4 READY | F8 toggle")
