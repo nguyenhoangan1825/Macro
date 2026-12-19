@@ -1,10 +1,17 @@
 -- Pixel Odyssey | PC
-if game.PlaceId ~= 85497205535559 then return end
-if not game:IsLoaded() then game.Loaded:Wait() end
-
-local player = game:GetService("Players").LocalPlayer
+print("[GuardDebug] BOOT PlaceId=" .. tostring(game.PlaceId))
+local players = game:GetService("Players")
+local deadline = os.clock() + 15
+if not game:IsLoaded() or not players.LocalPlayer then
+    print("[GuardDebug] Waiting for game and LocalPlayer")
+    repeat task.wait(0.1) until (game:IsLoaded() and players.LocalPlayer) or os.clock() >= deadline
+end
+local player = assert(players.LocalPlayer, "[GuardDebug] LocalPlayer missing after 15s")
+assert(game:IsLoaded(), "[GuardDebug] Game still loading after 15s")
 local input = game:GetService("UserInputService")
-local playerGui = player:WaitForChild("PlayerGui")
+local playerGui = assert(player:WaitForChild("PlayerGui", 10), "[GuardDebug] PlayerGui missing after 10s")
+local wrongPlace = game.PlaceId ~= 85497205535559
+print("[GuardDebug] Building panel, PlaceId=" .. tostring(game.PlaceId))
 
 local function create(class, parent, props)
     local obj = Instance.new(class)
@@ -13,11 +20,11 @@ local function create(class, parent, props)
     return obj
 end
 
-local guiName = "PixelOdysseyPerfectBlock"
+local guiName = wrongPlace and "GuardDebugNotice" or "PixelOdysseyPerfectBlock"
 local previous = playerGui:FindFirstChild(guiName)
 if previous then previous:Destroy() end
 local gui = create("ScreenGui", playerGui, {
-    Name = guiName, ResetOnSpawn = false, DisplayOrder = 25,
+    Name = guiName, ResetOnSpawn = false, DisplayOrder = 1000, Enabled = true,
 })
 local connections = {}
 local function listen(signal, callback)
@@ -59,6 +66,14 @@ widget("TextLabel", panel, "Guard Debug", 16, 30, 220, 26, white, 21)
 local close = widget("TextButton", panel, "×", 278, 14, 30, 30, muted, 20)
 listen(close.Activated, function() gui:Destroy() end)
 
+if wrongPlace then
+    local message = "PlaceId = " .. tostring(game.PlaceId)
+    print("[GuardDebug] Wrong place. " .. message)
+    widget("TextLabel", panel, "Khác PlaceId • Chưa ghi log", 16, 80, 292, 28, white, 16)
+    widget("TextLabel", panel, message, 16, 116, 292, 28, mint, 15)
+    widget("TextLabel", panel, "Vào trận rồi chạy lại hoặc gửi ID này.", 16, 158, 292, 28, muted, 14)
+    return
+end
 
 -- Same GUI slot as Pro so the two versions never send inputs during a recording.
 local toggle = widget("TextButton", panel, "Start", 16, 70, 140, 36, mint, 15)
@@ -240,3 +255,4 @@ listen(game:GetService("RunService").RenderStepped, function()
     if result and result ~= previousResult then log("UI " .. result) end
     previousResult = result
 end)
+print("[GuardDebug] READY - press Start")
